@@ -233,6 +233,11 @@ svg.mini{width:56px;height:56px;flex:none;background:#151518;border:1px solid va
 .empty{color:var(--mut);text-align:center;padding:40px 0;font-size:14px}
 #player{position:fixed;inset:0;background:radial-gradient(circle at 50% 46%,#22191a 0,var(--bg) 62%);z-index:20;display:flex;flex-direction:column;overflow:hidden}
 #player[hidden]{display:none}
+#plWho[hidden],#plSide[hidden],#plSideBtn[hidden]{display:none!important}
+.sidebtn{display:block;margin:10px auto 4px;padding:10px 16px;border-radius:16px;border:1px solid var(--line2);background:var(--card2);color:var(--fg);font:inherit;font-size:15.5px;font-weight:700;cursor:pointer;max-width:92%}
+.sidebtn b{font-size:19px}.sidebtn small{display:block;font-weight:500;font-size:12px;color:var(--mut);margin-top:2px}
+.sidebtn.one{border-color:rgba(255,211,107,.6);background:rgba(255,211,107,.12)}.sidebtn.two{border-color:rgba(111,214,184,.6);background:rgba(111,214,184,.14)}.sidebtn.alt{opacity:.9;cursor:default}
+#player.tv .sidebtn{font-size:3.4vh}#player.tv .sidebtn b{font-size:4vh}
 .sideflag{display:inline-block;margin:0 0 8px;padding:6px 14px;border-radius:99px;font-weight:800;font-size:15px;background:var(--card2);border:1px solid var(--line2)}
 .sideflag.warn{background:#ffd36b;color:#2a1d00;border-color:transparent}
 .sideflag.go{background:var(--acc);color:var(--ink);border-color:transparent;font-size:20px;animation:sfp .5s ease 2}
@@ -937,7 +942,7 @@ header .navdd .tabs button{text-align:left;padding:12px 14px!important;font-size
     <div class="pl-info" id="plInfo"></div>
     <div class="pl-bar"><i id="plBar"></i></div>
     <div class="pl-stage"><svg class="fig" id="plAv"></svg><div class="prep" id="plPrep">ΕΤΟΙΜΑΣΟΥ</div></div>
-    <div class="pl-ex"><div class="sideflag" id="plSide" hidden></div><div class="who" id="plWho" hidden></div><div class="lb" id="plLabel"></div><div class="sb" id="plSub"></div><div class="cu" id="plCue"></div></div>
+    <div class="pl-ex"><div class="sideflag" id="plSide" hidden></div><div class="who" id="plWho" hidden></div><div class="lb" id="plLabel"></div><button class="sidebtn" id="plSideBtn" hidden></button><div class="sb" id="plSub"></div><div class="cu" id="plCue"></div></div>
     <div class="pl-next">ΜΕΤΑ: <span id="plNext"></span></div>
     <div class="pl-ctrl">
       <button class="arrow" id="plPrev" aria-label="Προηγούμενο">‹</button>
@@ -1779,7 +1784,7 @@ function pickVoice(){try{const vs=speechSynthesis.getVoices();VV=vs.find(v=>v.la
 try{pickVoice();speechSynthesis.onvoiceschanged=pickVoice}catch(e){}
 function say(t,urgent){if(!VOICE||!SOUND||!('speechSynthesis' in window)||!t)return;try{if(urgent)speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang=VLANG;if(VV)u.voice=VV;u.rate=1.02;u.pitch=1;u.volume=1;speechSynthesis.speak(u)}catch(e){}}
 function sayKey(k,t,urgent){if(k===lastSay)return;lastSay=k;say(t,urgent)}
-function spokenIt(it){if(!it)return'';if(it.who){const N=partnerNames()||{a:'',b:''};const nm=it.who==='both'?'Μαζί':(it.who==='a'?N.a:N.b);return `${nm}! ${it.label}`}const sub=(it.sub||'').replace(/·/g,',').replace(/\bkg\b/g,' κιλά').replace(/(\d+)\s*''/g,'$1 δευτερόλεπτα').replace(/(\d+)'/g,'$1 λεπτά');return it.rest?('Διάλειμμα. '+(it.label&&!/^ΔΙΑΛΕΙΜΜΑ|^REST/i.test(it.label)?it.label:'')):(it.label+(sub?'. '+sub:''))}
+function spokenIt(it){if(!it)return'';if(it.who){const N=partnerNames()||{a:'',b:''};const nm=it.who==='both'?'Μαζί':(it.who==='a'?N.a:N.b);return `${nm}! ${it.label}`+repSideSpoken(it)}const sub=(it.sub||'').replace(/·/g,',').replace(/\bkg\b/g,' κιλά').replace(/(\d+)\s*''/g,'$1 δευτερόλεπτα').replace(/(\d+)'/g,'$1 λεπτά');return it.rest?('Διάλειμμα. '+(it.label&&!/^ΔΙΑΛΕΙΜΜΑ|^REST/i.test(it.label)?it.label:'')):(it.label+(sub?'. '+sub:'')+repSideSpoken(it))}
 function tvRestore(){try{if(LS.get('hw_tv',false))$('#player').classList.add('tv'),$('#plTv').classList.add('on')}catch(e){}}
 /* ===== Keep screen awake (Wake Lock + video fallback for older iOS / home-screen app) ===== */
 const KA={why:new Set(),lock:null,vid:null};
@@ -1806,6 +1811,19 @@ function curIt(b){b=b||blk();if(b.type==='timeline')return b.segs[P.si];if(b.typ
 function nextIt(){const b=blk();if(b.type==='amrap')return b.items[(P.si+1)%b.items.length];const arr=b.type==='timeline'?b.segs:b.items;
   if(P.si+1<arr.length)return arr[P.si+1];const nb=WOD.blocks[P.bi+1];if(!nb)return null;return nb.type==='timeline'?nb.segs[0]:nb.items[0]}
 function crossed(before,after){const a=Math.ceil(before),b=Math.ceil(after);return a!==b&&b<=3&&b>0}
+
+/* ===== Per-side cue for rep exercises ===== */
+function repSide(it){if(!it)return null;const e=EXM[it.ex];if(!e||e.unit!=='reps'||!e.note)return null;const n=parseInt(it.label,10)||0;
+  const k=/lunge|step|split|bridge|kick|pistol|leg/.test(e.id)?'leg':/row|press|snatch|curl|clean|raise|swing|kb_|db_|band_/.test(e.id)?'arm':'side';
+  if(e.note==='μισά ανά χέρι'||e.note==='μισά ανά πλευρά')return {mode:'half',k,half:Math.max(1,Math.round(n/2))};
+  if(e.note==='εναλλάξ')return {mode:'alt',k};return null}
+function repSideUI(it){const bt=$('#plSideBtn');if(!bt)return;const key=`${P.bi}-${P.si}-${P.rounds}`;if(P.sideKey!==key){P.sideKey=key;P.sideStage=0}
+  const r=P.prep>0?null:repSide(it);if(!r){bt.hidden=true;return}const T=SIDE_TXT[r.k];bt.hidden=false;
+  if(r.mode==='alt'){bt.className='sidebtn alt';bt.disabled=true;bt.textContent=`↔ Εναλλάξ: ${T[0].toLowerCase()}, ${T[1].toLowerCase()}, …`;return}
+  bt.disabled=false;bt.className='sidebtn '+(P.sideStage?'two':'one');
+  bt.innerHTML=P.sideStage?`✅ ${T[1]}: <b>${r.half}</b> επαναλήψεις`:`👉 ${T[0]}: <b>${r.half}</b> επαναλήψεις<small>Πάτα εδώ όταν τελειώσεις για να αλλάξεις</small>`;
+  bt.onclick=()=>{if(P.sideStage)return;P.sideStage=1;beep(1100,.4);say(`Άλλαξε! Τώρα ${T[2]}, ${r.half} επαναλήψεις.`,true);try{navigator.vibrate&&navigator.vibrate([150,80,150])}catch(e){}repSideUI(it)}}
+function repSideSpoken(it){const r=repSide(it);if(!r)return'';const T=SIDE_TXT[r.k];return r.mode==='half'?`. ${T[3]}, ${r.half} επαναλήψεις, και μετά άλλαξε.`:'. Εναλλάξ, δεξί και αριστερό.'}
 
 /* ===== Per-side switch cue ===== */
 const ARM_SIDE=/shoulder_stretch|triceps_stretch|single_chest|side_plank/,LEG_SIDE=/hip_flexor|calf_stretch|standing_hamstring|pigeon|figure4|runners_lunge|^quad$|glute_stretch|single_leg|lunge/;
@@ -1873,6 +1891,7 @@ function update(){
   else sayKey('s'+P.bi+'.'+P.si+'.'+(b.type==='amrap'?P.rounds:''),spokenIt(it),true);
   plFig.set(it.ex);
   try{const bb=blk();sideUI(bb.type==='timeline'?bb.segs[P.si]:null)}catch(e){}
+  try{repSideUI(it)}catch(e){}
   $('#plLabel').textContent=it.label;$('#plSub').textContent=it.sub||'';{const w=$('#plWho');if(it.who){const N=partnerNames()||{a:'1',b:'2'};w.hidden=false;w.className='who '+it.who;w.textContent=it.who==='both'?'👥 ΜΑΖΙ':'👤 '+(it.who==='a'?N.a:N.b)}else w.hidden=true}
   $('#plCue').textContent=it.rest?'':(ex.cues[0]||'');
   const n=nextIt();$('#plNext').textContent=n?n.label:'ΤΕΛΟΣ';
@@ -2833,7 +2852,7 @@ function camLoad(){if(CAM.lm)return Promise.resolve(CAM.lm);if(CAM.loading)retur
 function ang(a,b,c){const v1=[a[0]-b[0],a[1]-b[1]],v2=[c[0]-b[0],c[1]-b[1]];const d=Math.hypot(...v1)*Math.hypot(...v2)||1;return Math.acos(Math.max(-1,Math.min(1,(v1[0]*v2[0]+v1[1]*v2[1])/d)))*180/Math.PI}
 function camFb(t,cls){const f=document.querySelector('.camov .fb');if(f){f.textContent=t;f.className='fb '+(cls||'')}}
 function camSayFb(t){const now=Date.now();camFb(t,'bad');if(now-CAM.lastFb>2500){CAM.lastFb=now;say(t,true)}}
-function camRep(){CAM.n++;const c=document.querySelector('.camov .cnt');if(c)c.firstChild.textContent=CAM.n;say(String(CAM.n),true);camFb('Σωστά! 💪','ok');
+function camRep(){CAM.n++;if(CAM.half&&CAM.n===CAM.half){setTimeout(()=>{say(`Άλλαξε! Τώρα ${SIDE_TXT[CAM.halfK][2]}.`,true);camFb(`↔ Άλλαξε: ${SIDE_TXT[CAM.halfK][1]}`,'ok')},350)}const c=document.querySelector('.camov .cnt');if(c)c.firstChild.textContent=CAM.n;say(String(CAM.n),true);camFb('Σωστά! 💪','ok');
   if(CAM.target&&CAM.n===CAM.target){setTimeout(()=>{say('Τέλεια! Ολοκλήρωσες τις επαναλήψεις.',true);camFb(`🎉 ${CAM.target}/${CAM.target}! Πάτα «Τέλος».`,'ok')},400)}}
 /* core counting logic; L = 33 landmarks [{x,y,visibility}] in pixel space */
 function camStep(L){const T=CAM.type,vis=i=>(L[i]&&L[i].visibility!=null?L[i].visibility:1),P=i=>[L[i].x,L[i].y];
@@ -2874,7 +2893,7 @@ async function camStart(){const v=document.querySelector('.camov video');if(CAM.
 function camClose(){CAM.on=false;keepAwake('cam',false);cancelAnimationFrame(CAM.raf);if(CAM.stream)CAM.stream.getTracks().forEach(t=>t.stop());CAM.stream=null;const o=document.querySelector('.camov');if(o)o.remove();
   if(CAM.n>0){const L=LS.get('hw_camlog',[])||[];L.push({d:new Date().toISOString(),t:CAM.type,n:CAM.n});persist('hw_camlog',L.slice(-300));if(mchAdd(CAM.n,CAM.type))setTimeout(()=>toast(`+${CAM.n} στην πρόκληση του μήνα`),900);try{renderDash()}catch(e){}}}
 function camReset(){CAM.n=0;CAM.st='up';CAM.minA=999;CAM.sm=null;const c=document.querySelector('.camov .cnt');if(c)c.firstChild.textContent='0'}
-function camOpen(type,target){CAM.type=type||CAM.type||'squat';CAM.target=target||0;
+function camOpen(type,target){if(!target)CAM.half=0;CAM.type=type||CAM.type||'squat';CAM.target=target||0;
   const o=document.createElement('div');o.className='camov';
   o.innerHTML=`<div class="cv"><video playsinline muted autoplay></video><canvas></canvas><div class="cnt">0<small>${CAM.target?`στόχος ${CAM.target} · `:''}<span id="camTn">${CAMT[CAM.type]}</span></small></div><div class="fb">Άνοιγμα κάμερας…</div></div>
    <div class="cbar"><div class="opts">${Object.keys(CAMT).map(k=>`<button data-ct="${k}" class="${k===CAM.type?'on':''}">${CAMT[k]}</button>`).join('')}</div>
@@ -2886,7 +2905,7 @@ function camOpen(type,target){CAM.type=type||CAM.type||'squat';CAM.target=target
   o.querySelector('#camZero').onclick=camReset;
   o.querySelector('#camEnd').onclick=()=>{const n=CAM.n;camClose();if(n)toast(`${n} επαναλήψεις ✅`)};
   camStart()}
-function camFromPlayer(){let id=null,tg=0;try{const it=curIt(blk());id=it.ex;tg=parseInt(String(it.label||''),10)||0}catch(e){}
+function camFromPlayer(){let id=null,tg=0;CAM.half=0;try{const it=curIt(blk());id=it.ex;tg=parseInt(String(it.label||''),10)||0;const r=repSide(it);if(r&&r.mode==='half'){CAM.half=r.half;CAM.halfK=r.k}}catch(e){}
   const t=camTypeFor(id);camOpen(t||'squat',t?tg:0);if(!t)setTimeout(()=>camFb('Η άσκηση αυτή δεν μετριέται ακόμα. Διάλεξε τύπο από κάτω.','bad'),1200)}
 
 /* ===== XP, levels & streak freezes ===== */
@@ -3241,7 +3260,7 @@ $('#stretchBtn').onclick=()=>{const pick=pickStretches(ST.focus,14);const segs=[
     blocks:[{name:'STRETCHING',type:'timeline',segs,list,desc:names.length?`Διατάσεις για: ${names.join(', ')}. Ήρεμες ανάσες, χωρίς πόνο.`:'Διατάσεις για όλο το σώμα. Ήρεμες ανάσες, χωρίς πόνο.',min,met:2.5}]};
   renderWod()};
 requestAnimationFrame(loop);
-const APP_VER='38';
+const APP_VER='39';
 async function checkUpdate(){try{if(!document.getElementById('player')?.hidden&&document.getElementById('player'))return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(j.v&&j.v!==APP_VER&&sessionStorage.getItem('hw_reload')!==j.v){sessionStorage.setItem('hw_reload',j.v);location.reload()}}catch(e){}}
 window.addEventListener('load',()=>setTimeout(checkUpdate,1500));
