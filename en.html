@@ -1461,6 +1461,11 @@ function load(ex,extra){
   if(extra)parts.push(extra);
   return parts.join(' · ');
 }
+/* variety: avoid repeating recent exercises */
+let GEN_RECENT=[];
+function recentW(id){const R=(LS.get('hw_recent',[])||[]).concat(GEN_RECENT);let w=1;for(let k=R.length-1,age=0;k>=0;k--,age++){if((R[k]||[]).includes(id)){w=Math.min(w,[.08,.2,.35,.55,.75,.9][Math.min(age,5)]);break}}return w}
+function noteRecent(ids,started){ids=[...new Set(ids)].filter(Boolean);if(started){const R=LS.get('hw_recent',[])||[];R.push(ids);persist('hw_recent',R.slice(-6))}else{GEN_RECENT.push(ids);GEN_RECENT=GEN_RECENT.slice(-3)}}
+function wodIds(){const o=[];try{WOD.blocks.forEach((b,bi)=>{if(bi===0||bi===WOD.blocks.length-1)return;(b.items||b.segs||b.list||[]).forEach(it=>it.ex&&o.push(it.ex))})}catch(e){}return o}
 function pickFocus(k,opt){
   const eqs=new Set(['bw',...Object.keys(ST.eq).filter(x=>ST.eq[x])]);
   const avail=EX.filter(e=>!e.hide&&eqs.has(e.eq)&&e.m&&e.m.length&&!e.cat.includes('rest')&&!(opt.noSec&&e.unit==='sec')&&exOK(e));
@@ -1474,7 +1479,7 @@ function pickFocus(k,opt){
       pool=(opt.machine&&mach.length&&Math.random()<.6)?mach:avail.filter(e=>e.m.includes('cardio')&&!e.cat.includes('machine')&&!used.has(e.id))}
     else pool=avail.filter(e=>e.m.includes(s)&&!e.cat.includes('machine')&&!used.has(e.id));
     if(!pool.length)pool=avail.filter(e=>!used.has(e.id)&&!e.cat.includes('machine'));
-    let tot=0;const w=pool.map(e=>{const x=(e.eq==='bw'?1:3)*(e.m[0]===s?2:1);tot+=x;return x});let r=Math.random()*tot,j=0;while(r>w[j]&&j<w.length-1){r-=w[j];j++}
+    let tot=0;const w=pool.map(e=>{const x=(e.eq==='bw'?1:2)*(e.m[0]===s?2:1)*recentW(e.id);tot+=x;return x});let r=Math.random()*tot,j=0;while(r>w[j]&&j<w.length-1){r-=w[j];j++}
     const p=pool[j];if(p){used.add(p.id);out.push(p)}
   }
   return out;
@@ -1494,7 +1499,7 @@ function pickMoves(k,opt){
     if(s==='engine'&&opt.machine&&machines.length&&Math.random()<.65)pool=machines.filter(e=>!used.has(e.id));
     else pool=avail.filter(e=>e.cat.includes(s)&&!e.cat.includes('machine')&&!used.has(e.id)&&!(opt.noSec&&e.unit==='sec'));
     if(!pool.length)pool=avail.filter(e=>!used.has(e.id)&&!e.cat.includes('machine'));
-    let tot=0;const w=pool.map(e=>{const x=e.eq==='bw'?1:3;tot+=x;return x});let r=Math.random()*tot,i=0;while(r>w[i]&&i<w.length-1){r-=w[i];i++}
+    let tot=0;const w=pool.map(e=>{const x=(e.eq==='bw'?1:2)*recentW(e.id);tot+=x;return x});let r=Math.random()*tot,i=0;while(r>w[i]&&i<w.length-1){r-=w[i];i++}
     const p=pool[i];if(p){used.add(p.id);out.push(p)}
   }
   return out;
@@ -1503,11 +1508,13 @@ const NAMES=['CERBERUS','TITAN','SPARTA','ATLAS','MINOTAUR','CYCLOPS','HYDRA','H
 function item(ex,mult,info){return {ex:ex.id,label:amount(ex,mult),sub:load(ex),info}}
 function buildWarm(){
   const segs=[],list=[];const r=ST.dur===20?1:ST.dur===60?3:2;
-  if(ST.eq.bike){const e=EXM.bike;segs.push({ex:'bike',label:'Air Bike',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'bike',label:'90" Air Bike',sub:'Easy pace'})}
-  else if(ST.eq.rower){segs.push({ex:'row',label:'Row',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'row',label:'90" Row',sub:'Easy pace'})}
-  else if(ST.eq.rope){segs.push({ex:'single_under',label:'Jump rope',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'single_under',label:'90" jump rope',sub:'Easy pace'})}
-  else if(ST.eq.tread){segs.push({ex:'incline_walk',label:'Incline Walk',sub:load(EXM.incline_walk),dur:90,info:'WARM-UP'});list.push({ex:'incline_walk',label:'90" Incline Walk',sub:load(EXM.incline_walk)})}
-  const mv=['air_squat','inchworm','lunge','high_knees'];
+  const wm=['bike','rower','rope','tread'].filter(k=>ST.eq[k]&&exOK(EXM[{bike:'bike',rower:'row',rope:'single_under',tread:'run'}[k]]||{}));const wpick=wm.length?wm[Math.floor(Math.random()*wm.length)]:null;
+  if(wpick==='bike'){segs.push({ex:'bike',label:'Air Bike',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'bike',label:'90" Air Bike',sub:'Easy pace'})}
+  else if(wpick==='rower'){segs.push({ex:'row',label:'Row',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'row',label:'90" Row',sub:'Easy pace'})}
+  else if(wpick==='rope'){segs.push({ex:'single_under',label:'Jump rope',sub:'Easy pace',dur:90,info:'WARM-UP'});list.push({ex:'single_under',label:'90" jump rope',sub:'Easy pace'})}
+  else if(wpick==='tread'){segs.push({ex:'incline_walk',label:'Incline Walk',sub:load(EXM.incline_walk),dur:90,info:'WARM-UP'});list.push({ex:'incline_walk',label:'90" Incline Walk',sub:load(EXM.incline_walk)})}
+  const WP=[['air_squat','glute_bridge','deep_squat'],['inchworm','cat_cow','down_dog','overhead_reach'],['lunge','runners_lunge','butt_kicks','donkey_kick'],['high_knees','mountain_climber','shoulder_taps','plank']];
+  const mv=WP.map(g=>{const ok=g.filter(id=>EXM[id]&&exOK(EXM[id]));return ok.length?ok[Math.floor(Math.random()*ok.length)]:'overhead_reach'});
   for(let i=0;i<r;i++)mv.forEach(id=>segs.push({ex:id,label:EXM[id].name,sub:'Light pace',dur:30,info:`WARM-UP · ROUND ${i+1}/${r}`}));
   mv.forEach(id=>list.push({ex:id,label:`30" ${EXM[id].name}`,sub:EXM[id].gr}));
   const sec=segs.reduce((s,x)=>s+x.dur,0);
@@ -1536,14 +1543,16 @@ function buildCool(worked){
 }
 function buildFinisher(){
   const segs=[],list=[];let desc;
-  if(ST.eq.bike){for(let i=0;i<4;i++){segs.push({ex:'bike',label:'SPRINT',sub:'Air Bike · all out',dur:20,info:`FINISHER · ${i+1}/4`},{ex:'bike',label:'Easy',sub:'Air Bike · active rest',dur:40,info:`FINISHER · ${i+1}/4`,rest:true})}
+  const fo=[];if(ST.eq.bike)fo.push('bike');if(ST.eq.tread&&exOK(EXM.run))fo.push('tread');if(ST.eq.rower)fo.push('rower');fo.push('tabata');
+  const fw=fo.map(k=>recentW({bike:'bike',tread:'run',rower:'row',tabata:'burpee'}[k])*(k==='tabata'?1.3:1));let ft=fw.reduce((a,b)=>a+b,0),fr=Math.random()*ft,fk=0;while(fr>fw[fk]&&fk<fo.length-1){fr-=fw[fk];fk++}const FZ=fo[fk];
+  if(FZ==='bike'){for(let i=0;i<4;i++){segs.push({ex:'bike',label:'SPRINT',sub:'Air Bike · all out',dur:20,info:`FINISHER · ${i+1}/4`},{ex:'bike',label:'Easy',sub:'Air Bike · active rest',dur:40,info:`FINISHER · ${i+1}/4`,rest:true})}
     list.push({ex:'bike',label:'4 × 20" Air Bike sprint',sub:'40" easy in between'});desc='One last burst for more calories burned.'}
-  else if(ST.eq.tread&&exOK(EXM.run)){for(let i=0;i<4;i++){segs.push({ex:'run',label:'FAST',sub:['10 km/h','12 km/h','14 km/h'][ST.lvl],dur:30,info:`FINISHER · ${i+1}/4`},{ex:'incline_walk',label:'Walk',sub:'5 km/h',dur:30,info:`FINISHER · ${i+1}/4`,rest:true})}
+  else if(FZ==='tread'){for(let i=0;i<4;i++){segs.push({ex:'run',label:'FAST',sub:['10 km/h','12 km/h','14 km/h'][ST.lvl],dur:30,info:`FINISHER · ${i+1}/4`},{ex:'incline_walk',label:'Walk',sub:'5 km/h',dur:30,info:`FINISHER · ${i+1}/4`,rest:true})}
     list.push({ex:'run',label:'4 × 30" fast run',sub:'30" walk in between'});desc='One last burst for more calories burned.'}
-  else if(ST.eq.rower){for(let i=0;i<4;i++){segs.push({ex:'row',label:'SPRINT',sub:'Rower · all-out',dur:20,info:`FINISHER · ${i+1}/4`},{ex:'row',label:'Easy',sub:'Rower · active rest',dur:40,info:`FINISHER · ${i+1}/4`,rest:true})}
+  else if(FZ==='rower'){for(let i=0;i<4;i++){segs.push({ex:'row',label:'SPRINT',sub:'Rower · all-out',dur:20,info:`FINISHER · ${i+1}/4`},{ex:'row',label:'Easy',sub:'Rower · active rest',dur:40,info:`FINISHER · ${i+1}/4`,rest:true})}
     list.push({ex:'row',label:'4 × 20" rowing sprints',sub:'40" easy in between'});desc='One last burst for more calories burned.'}
-  else{const mv=['burpee','mountain_climber'].map(x=>exOK(EXM[x])?x:(exOK(EXM.high_knees)?'high_knees':'situp'));for(let i=0;i<8;i++){const id=mv[i%2];segs.push({ex:id,label:EXM[id].name,sub:'Max reps',dur:20,info:`FINISHER · TABATA ${i+1}/8`},{ex:'rest',label:'REST',sub:'',dur:10,info:`FINISHER · TABATA ${i+1}/8`,rest:true})}
-    list.push({ex:'burpee',label:'Burpee',sub:'20" work / 10" rest'},{ex:'mountain_climber',label:'Mountain Climbers',sub:'alternating, 8 rounds'});desc='4-minute Tabata.'}
+  else{const TP=[['burpee','mountain_climber'],['jump_squat','plank'],['high_knees','situp'],['burpee','air_squat'],['mountain_climber','bicycle_crunch'],['pushup','jump_squat']].filter(pr=>pr.every(x=>EXM[x]&&exOK(EXM[x])));const mv=TP.length?TP[Math.floor(Math.random()*TP.length)]:['high_knees','situp'];for(let i=0;i<8;i++){const id=mv[i%2];segs.push({ex:id,label:EXM[id].name,sub:'Max reps',dur:20,info:`FINISHER · TABATA ${i+1}/8`},{ex:'rest',label:'REST',sub:'',dur:10,info:`FINISHER · TABATA ${i+1}/8`,rest:true})}
+    list.push({ex:mv[0],label:EXM[mv[0]].name,sub:'20" work / 10" rest'},{ex:mv[1],label:EXM[mv[1]].name,sub:'alternating, 8 rounds'});desc='4-minute Tabata.'}
   return {name:'FINISHER',type:'timeline',segs,list,desc,min:4,met:9};
 }
 function buildMain(fmt,M){
@@ -1586,6 +1595,7 @@ function generate0(){
   let fmt=ST.fmt;if(fmt==='random'){const o=['amrap','emom','fortime','tabata'];if(hasM)o.push('intervals','intervals');fmt=rand(o)}
   if(fmt==='intervals'&&!hasM)fmt='amrap';
   if(fmt==='partner'&&!partnerNames(true))return;
+  setTimeout(()=>{try{noteRecent(wodIds(),false)}catch(e){}},0);
   const main=fmt==='partner'?buildPartner(M):buildMain(fmt,M);let worked=ST.focus.slice();
   if(!worked.length){const cnt={};main.forEach(b=>(b.list||[]).forEach(i=>{const e=EXM[i.ex];(e&&e.m||[]).forEach((m,j)=>{cnt[m]=(cnt[m]||0)+(j===0?2:1)})}));worked=Object.keys(cnt).filter(m=>m!=='cardio').sort((a,b)=>cnt[b]-cnt[a]).slice(0,4)}
   const blocks=[buildWarm(),...main];if(ST.dur>=30&&fmt!=='partner')blocks.push(buildFinisher());blocks.push(buildCool(worked));
@@ -1647,7 +1657,7 @@ $('#hClear').onclick=()=>{if(!clearArm){clearArm=true;$('#hClear').textContent='
 const RECAPTCHA_KEY='6LfEXyguAAAAAHeLvpcsuDqlOHWdCY_DaGChHADY';window.RECAPTCHA_KEY=RECAPTCHA_KEY;
 const FB_CONFIG={apiKey:"AIzaSyD6X7ZmnNE1QQn_YXpHIrAH5FkBi31kPrU",authDomain:"home-wod-3fa81.firebaseapp.com",projectId:"home-wod-3fa81",storageBucket:"home-wod-3fa81.firebasestorage.app",messagingSenderId:"83347049614",appId:"1:83347049614:web:0fca3b57f0327d83e24ddf"}; /*FBCONFIG*/
 window.FB_PUB=FB_CONFIG;
-const SYNC_KEYS=['hw_freeze','hw_mch','hw_lift','hw_mealplan','hw_camlog','hw_ready','hw_hist','hw_settings','hw_weights','hw_prs','hw_favs','hw_goals','hw_profile','hw_scans','hw_food_custom','hw_meals','hw_fast','hw_fasts','hw_water','hw_badges','hw_adapt','hw_loads','hw_prog','hw_bench','hw_meas','hw_chal','hw_remind'];
+const SYNC_KEYS=['hw_recent','hw_freeze','hw_mch','hw_lift','hw_mealplan','hw_camlog','hw_ready','hw_hist','hw_settings','hw_weights','hw_prs','hw_favs','hw_goals','hw_profile','hw_scans','hw_food_custom','hw_meals','hw_fast','hw_fasts','hw_water','hw_badges','hw_adapt','hw_loads','hw_prog','hw_bench','hw_meas','hw_chal','hw_remind'];
 const Cloud={user:null,db:null,auth:null,ready:false,t:null,busy:false,
   init(){try{if(!FB_CONFIG||!window.firebase){this.updateUI();return}firebase.initializeApp(FB_CONFIG);this.auth=firebase.auth();this.db=firebase.firestore();this.ready=true;
     this.auth.getRedirectResult().catch(e=>{});
@@ -1808,7 +1818,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&KA.why.si
 function wakeOn(){keepAwake('player',true)}
 function beep(f,d){if(!SOUND||!AC)return;try{const o=AC.createOscillator(),g=AC.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(.12,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
 const fmtT=s=>{s=Math.max(0,Math.ceil(s));return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')};
-function startWorkout(){
+function startWorkout(){try{noteRecent(wodIds(),true)}catch(e){}
   try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume&&AC.resume()}catch(e){AC=null}
   wakeOn();try{if(VOICE&&'speechSynthesis' in window){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(' ');u.volume=0;speechSynthesis.speak(u)}}catch(e){}lastSay='';
   P={bi:0,si:0,el:0,prep:10,running:true,rounds:0,res:[],start:Date.now()};wakeOn();tvRestore();
@@ -2535,7 +2545,7 @@ const PROGRAMS=[
  {id:'upper4',name:'Upper body & core',weeks:4,per:3,desc:'Shoulders, back, chest, arms and abs.',
   days:[{t:'Back & biceps',fmt:'emom',focus:['back','biceps']},{t:'Chest, shoulders & triceps',fmt:'amrap',focus:['chest','shoulders','triceps']},{t:'Core & cardio',fmt:'tabata',focus:['core','cardio']}],dur:[30,30,45,45]},
 ];
-PROGRAMS.push({id:'marathon20b',run:true,beg:true,name:'Marathon for beginners',weeks:20,per:4,desc:'20 weeks of run-walk: you start with 2′ run / 1′ walk and build up gradually to 42.2 km. 3 runs and 1 strength session a week, all at a pace where you can talk.',
+PROGRAMS.push({id:'marathon20b',run:true,beg:true,name:'Marathon for beginners',weeks:24,per:4,desc:'24 weeks, very gradual: you start with 1′ run / 2′ walk for 20 minutes and build up a little each week, with an easier week every 4th, all the way to 42.2 km. 3 runs and 1 strength session a week, all at a pace where you can talk.',
   days:[{t:'Run-walk'},{t:'Easy run'},{t:'Strength for runners'},{t:'Long run'}],dur:[]});
 PROGRAMS.push({id:'marathon16',run:true,name:'Marathon · intermediate',weeks:16,per:5,desc:'For people who already run 8–10 km comfortably. 16 weeks of preparation for 42.2 km: 4 runs (easy, quality, long) and 1 strength session a week. Paces based on your goal, for road or treadmill.',
   days:[{t:'Easy run'},{t:'Quality run'},{t:'Strength for runners'},{t:'Easy run'},{t:'Long run'}],dur:[]});
@@ -2548,13 +2558,13 @@ const fmtPace=sec=>`${Math.floor(sec/60)}:${String(Math.round(sec%60)).padStart(
 const kmhTxt=sec=>(3600/sec).toFixed(1).replace('.',',')+' km/h';
 const fmtKm=k=>String(Math.round(k*10)/10).replace('.',',')+' km';
 const RPN={walk:'walk',easy:'easy',long:'easy',mp:'marathon pace',tempo:'tempo (comfortably hard)',int:'fast',rec:'easy jog'};
-const RUNB={E:[2.5,3,3,3,3.5,4,4,4,4.5,5,5,5,5.5,6,6,6,6,6,5,3],E2:[2.5,3,3.5,3,4,4,4.5,4,5,5,5.5,5,6,6,6,6,6.5,6,5,3],
-  L:[4,5,6,5,7,8,9,7,10,12,13,10,15,16,13,18,21,16,11,42.2],
-  RW:w=>w<=3?[2,1]:w<=6?[3,1]:w<=9?[5,1]:w<=13?[8,1]:[9,1]};
+const RUNB={E:[2,2,2.5,2,2.5,3,3,2.5,3.5,3.5,4,3.5,4,4.5,5,4,5,5.5,6,5,6,6,5,3],E2:[2,2,2.5,2,2.5,3,3,2.5,3,3.5,4,3,4,4.5,4.5,4,5,5,5.5,5,5.5,5.5,4.5,3],
+  L:[3,3.5,4,3,4.5,5,6,4.5,7,8,9,7,10,12,13,10,15,17,19,14,22,26,16,42.2],
+  RW:w=>w<=2?[1,2]:w<=4?[1,1]:w<=6?[2,1]:w<=9?[3,1]:w<=12?[4,1]:w<=16?[5,1]:[6,1]};
 const RUN_GOALS_B=['6:00','5:30','5:00','4:45'];
-function runSpecB(w,d,p){const R=runPaces(p.goal||'6:00');R.easy=R.mp-20;R.long=R.mp-10;R.walk=600;const i=w-1,rw=RUNB.RW(w),rwT=`${rw[0]}′ run / ${rw[1]}′ walk`;
-  if(d===2)return {t:'Strength for runners',sub:`WOD ${w>=19?15:20}′ · legs, glutes & core`,strength:true};
-  if(w===20&&d===3)return {t:'🏁 THE MARATHON',sub:`42.2 km · ${rwT} · start slower than you think`,parts:[{p:'mp',km:42.195,rw}],race:true,R};
+function runSpecB(w,d,p){const R=runPaces(p.goal||'6:00');R.easy=R.mp+30;R.long=R.mp+40;R.walk=600;const i=w-1,rw=RUNB.RW(w),rwT=`${rw[0]}′ run / ${rw[1]}′ walk`;
+  if(d===2)return {t:'Strength for runners',sub:`WOD ${w>=23?15:20}′ · legs, glutes & core`,strength:true};
+  if(w===24&&d===3)return {t:'🏁 THE MARATHON',sub:`42.2 km · ${rwT} · start slower than you think`,parts:[{p:'mp',km:42.195,rw}],race:true,R};
   if(d===0||d===1){const km=(d===0?RUNB.E:RUNB.E2)[i];return {t:`${d===0?'Run-walk':'Easy run'} ${fmtKm(km)}`,sub:`${rwT} · very easy, you should be able to talk`,parts:[{p:'easy',km,rw}],R}}
   const L=RUNB.L[i];return {t:`Long run ${fmtKm(L)}`,sub:`${rwT} · time on feet matters, not speed`,parts:[{p:'long',km:L,rw}],R}}
 function runSpec(w,d,p){if(p&&p.id==='marathon20b')return runSpecB(w,d,p);const R=runPaces(p&&p.goal),i=w-1;let parts,t,sub;
@@ -2582,7 +2592,7 @@ function runSegs(spec,where){const R=spec.R,ex=where==='tread'?'run':'run_out',s
     else{one(o.p,o,o.p==='easy'||o.p==='long'?'RUN':RPN[o.p].toUpperCase());list.push({ex,label:`${o.km?fmtKm(o.km):Math.round(o.sec/60)+'′'} ${RPN[o.p]}`,sub:`${fmtPace(R[o.p])} · treadmill ${kmhTxt(R[o.p])}`})}});
   return {segs,list,km}}
 function startRunSession(S){const spec=runSpec(S.week,S.day,S.p);
-  if(spec.strength){genWith({fmt:'emom',dur:S.P.beg?(S.week>=19?15:20):(S.week>=15?20:30),focus:['glutes','hams','quads','core']});WOD.prog={id:S.P.id,i:S.i};WOD.name=`MARATHON · W${S.week} · STRENGTH`;renderWod();return}
+  if(spec.strength){genWith({fmt:'emom',dur:S.P.beg?(S.week>=23?15:20):(S.week>=15?20:30),focus:['glutes','hams','quads','core']});WOD.prog={id:S.P.id,i:S.i};WOD.name=`MARATHON · W${S.week} · STRENGTH`;renderWod();return}
   const r=runSegs(spec,S.p.where);const bw=parseFloat(ST.bw)||75;
   const mv=['butt_kicks','high_knees','lunge','air_squat'];const wsegs=mv.map(id=>({ex:id,label:EXM[id].name,sub:'Light pace',dur:30,info:'WARM-UP'}));
   const warm={name:'WARM-UP',type:'timeline',segs:wsegs,list:mv.map(id=>({ex:id,label:`30" ${EXM[id].name}`,sub:EXM[id].gr})),desc:'Dynamic warm-up before the run.',min:2,met:5};
@@ -2599,10 +2609,10 @@ function markProgDone(){const S=progState();if(!S)return;const pr=LS.get('hw_pro
   const h=LS.get('hw_hist',[]);h.push({date:new Date().toISOString(),name:`${capsGR(S.P.name)} · ${capsGR(info.t)}`,fmt:S.P.run?'RUN':'WOD',min,kcal:Math.round(min*(S.P.run?10:8)*3.5*bw/200/5)*5,km,res:['Logged manually']});persist('hw_hist',h.slice(-200));
   toast('Nice work! Logged ✅');renderProgBox();try{renderDash()}catch(e){}}
 function marathonSetup(lv){const d=document.createElement('div');d.className='modal';const sel={lv:lv||'beg',goal:'6:00',where:'out'};
-  const draw=()=>{const B=sel.lv==='beg',G=B?RUN_GOALS_B:RUN_GOALS;if(!G.includes(sel.goal))sel.goal=B?'6:00':'4:30';const R=runPaces(sel.goal);const ez=B?R.mp-20:R.easy;
+  const draw=()=>{const B=sel.lv==='beg',G=B?RUN_GOALS_B:RUN_GOALS;if(!G.includes(sel.goal))sel.goal=B?'6:00':'4:30';const R=runPaces(sel.goal);const ez=B?R.mp+30:R.easy;
     d.innerHTML=`<div class="mbox onb"><h3>🏃 Marathon training</h3>
     <div class="q">1. Where are you now?</div><div class="opts"><button data-l="beg" class="${B?'on':''}">Beginner: I run a little or not at all</button><button data-l="int" class="${B?'':'on'}">I already run 8–10 km comfortably</button></div>
-    <p class="note" style="margin-top:8px">${B?'20 weeks · 4 days/week · run-walk starting at 2′/1′. You just need to be able to walk briskly for 30′.':'16 weeks · 5 days/week · with intervals and tempo.'}</p>
+    <p class="note" style="margin-top:8px">${B?'24 weeks · 4 days/week · run-walk starting at 1′/2′, building slowly. You just need to be able to walk briskly for 30′.':'16 weeks · 5 days/week · with intervals and tempo.'}</p>
     <div class="q">2. Goal time</div><div class="opts">${G.map(g=>`<button data-g="${g}" class="${sel.goal===g?'on':''}">${B&&g==='6:00'?'Just finish':g}</button>`).join('')}</div>
     <p class="note" style="margin-top:8px">Easy run <b>${fmtPace(ez)}</b> (treadmill <b>${kmhTxt(ez)}</b>)${B?'':` · race pace <b>${fmtPace(R.mp)}</b>`}</p>
     <div class="q">3. Where will you mostly run?</div><div class="opts"><button data-w="out" class="${sel.where==='out'?'on':''}">Outdoors</button><button data-w="tread" class="${sel.where==='tread'?'on':''}">Treadmill</button></div>
@@ -2644,10 +2654,11 @@ function renderProgBox(){const el=$('#progBox');if(!el)return;const S=progState(
     h+=`<div class="prog-act"><div class="eyebrow">Your program</div><h3>${S.P.name}</h3><p class="note">Week ${S.week}/${S.P.weeks} · Workout ${S.day+1}/${S.P.per} · ${S.done}/${S.total} completed</p>
      <div class="pbar"><i style="width:${pct}%"></i></div>
      <div class="prog-today"><small>Next workout</small><b>${progInfo(S).t}</b><span>${progInfo(S).sub}</span></div>
-     ${S.P.run?`<p class="note" style="margin-top:10px">Goal ${S.P.beg&&S.p.goal==='6:00'?'finish':S.p.goal} · ${S.P.beg?'easy '+fmtPace(runPaces(S.p.goal).mp-20):'race pace '+fmtPace(runPaces(S.p.goal).mp)} · ${S.p.where==='tread'?'treadmill':'outdoors'}</p>`:''}
+     ${S.P.run?`<p class="note" style="margin-top:10px">Goal ${S.P.beg&&S.p.goal==='6:00'?'finish':S.p.goal} · ${S.P.beg?'easy '+fmtPace(runPaces(S.p.goal).mp+30):'race pace '+fmtPace(runPaces(S.p.goal).mp)} · ${S.p.where==='tread'?'treadmill':'outdoors'}</p>`:''}
      <div class="prog-btns"><button class="btn primary" id="progGo">Today’s workout →</button><button class="btn" id="progStop">Stop</button></div>
      ${S.P.run&&!runSpec(S.week,S.day,S.p).strength?'<button class="btn" id="progGps" style="width:100%;margin-top:10px">📍 Run outdoors with GPS</button>':''}
-     <button class="d-link" id="progDone">✓ I did it without the app</button></div>`}
+     <button class="d-link" id="progDone">✓ I did it without the app</button>
+     ${S.P.run&&S.done>0?`<button class="d-link" id="progRep">${S.day>0?'↺ Restart this week':'↺ Too hard? Repeat last week'}</button>`:''}</div>`}
   else{if(S&&S.finished)h+=`<div class="prog-act done"><h3>🎉 You finished “${S.P.name}”!</h3><p class="note">Do a benchmark to see how much you’ve improved, or start a new program.</p></div>`;
     h+=`<div class="sec-head" style="margin-top:8px"><div class="eyebrow">Programs</div><h2>Follow a program</h2><p>Every workout is ready-made and the difficulty rises each week.</p></div>
      <div class="prog-list">${PROGRAMS.map(P0=>`<div class="prog-card"><b>${P0.name}</b><span>${P0.run?'🏃 ':''}${P0.weeks} weeks · ${P0.per}×/week</span><p>${P0.desc}</p><button class="btn" data-prog="${P0.id}">Start</button></div>`).join('')}</div>`}
@@ -2656,7 +2667,7 @@ function renderProgBox(){const el=$('#progBox');if(!el)return;const S=progState(
    <div class="prog-list">${BENCH.filter(B=>!B.need||(eqs[B.need]&&!ST.bwOnly)).map(B=>{const r=benchBest(B.id,B.type);
      return `<div class="prog-card"><b>${B.name}</b><span>${B.type==='amrap'?'AMRAP':'FOR TIME'} · ${B.cap}′</span><p>${B.desc}</p>${r?`<div class="bres">Best: <b>${r.best.txt}</b>${r.n>1?` · ${r.n} times`:''}</div>`:'<div class="bres">Not done yet</div>'}<button class="btn" data-bench="${B.id}">Take the test</button></div>`}).join('')}</div>`;
   el.innerHTML=h;
-  const pd=$('#progDone');if(pd)pd.onclick=markProgDone;const pgp=$('#progGps');if(pgp)pgp.onclick=gpsFromProg;
+  const pd=$('#progDone');if(pd)pd.onclick=markProgDone;const prp=$('#progRep');if(prp)prp.onclick=()=>{const S=progState(),pr=LS.get('hw_prog',null);if(!S||!pr)return;const n=S.day>0?S.day:Math.min(S.P.per,(pr.done||[]).length);pr.done=(pr.done||[]).slice(0,Math.max(0,(pr.done||[]).length-n));persist('hw_prog',pr);toast('OK! You’ll repeat the week at the same difficulty.');renderProgBox();try{renderDash()}catch(e){}};const pgp=$('#progGps');if(pgp)pgp.onclick=gpsFromProg;
   el.querySelectorAll('[data-prog]').forEach(b=>b.onclick=()=>{if(b.dataset.prog==='marathon16'||b.dataset.prog==='marathon20b'){marathonSetup(b.dataset.prog==='marathon16'?'int':'beg');return}persist('hw_prog',{id:b.dataset.prog,start:new Date().toISOString(),done:[]});renderProgBox();toast('Program started!')});
   el.querySelectorAll('[data-bench]').forEach(b=>b.onclick=()=>startBench(b.dataset.bench));
   const g=$('#progGo');if(g)g.onclick=startProgSession;
@@ -3295,7 +3306,7 @@ $('#stretchBtn').onclick=()=>{const pick=pickStretches(ST.focus,14);const segs=[
     blocks:[{name:'STRETCHING',type:'timeline',segs,list,desc:names.length?`Stretches for: ${names.join(', ')}. Calm breaths, no pain.`:'Full-body stretches. Calm breaths, no pain.',min,met:2.5}]};
   renderWod()};
 requestAnimationFrame(loop);
-const APP_VER='40';
+const APP_VER='41';
 async function checkUpdate(){try{if(!document.getElementById('player')?.hidden&&document.getElementById('player'))return;const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;const j=await r.json();
   if(j.v&&j.v!==APP_VER&&sessionStorage.getItem('hw_reload')!==j.v){sessionStorage.setItem('hw_reload',j.v);location.reload()}}catch(e){}}
 window.addEventListener('load',()=>setTimeout(checkUpdate,1500));
